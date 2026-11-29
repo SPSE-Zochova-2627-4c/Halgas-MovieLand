@@ -20,13 +20,15 @@
 
 # 
 
-# Otvorte súbor "api.env" (nachádza sa v hlavnom priečinku projektu) a nahraďte tieto dve hodnoty:
+# Skopírujte súbor "api.env.example" (v hlavnom priečinku projektu) a kópiu premenujte na "api.env". Súbor api.env sa na GitHub nenahráva, takže vaše kľúče zostanú len u vás. V api.env nahraďte tieto hodnoty:
 
 # 
 
 # TMDB\_API\_KEY=your\_tmdb\_api\_key\_here
 
 # APP\_SECRET=replace\_with\_a\_long\_random\_secret
+
+# OPENROUTER\_API\_KEY=your\_openrouter\_api\_key\_here   (voliteľné – pre AI chat, kľúč získate na https://openrouter.ai/keys)
 
 # 
 

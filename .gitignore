@@ -1,0 +1,23 @@
+# Secrets — never commit (keys live in api.env / .env locally)
+api.env
+.env
+.env.*
+
+# Local database (users, password hashes, diaries) and uploaded avatars
+instance/
+*.db
+*.sqlite
+static/avatars/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Local tooling / scratch output
+.claude/
+.vscode/
+Claude outputs/
+rendered_profile_debug.html
+main.py.patch

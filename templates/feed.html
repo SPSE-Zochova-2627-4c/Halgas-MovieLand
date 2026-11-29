@@ -1,246 +1,105 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Feed – MovieLand</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <title>Feed — MovieLand</title>
+    {% include '_head.html' %}
     <style>
-        :root {
-            --red:    #E8334A;
-            --orange: #F26C3A;
-            --pink:   #F0456A;
-            --grad:   linear-gradient(135deg, #E8334A 0%, #F26C3A 55%, #F0456A 100%);
-            --bg:     #0f0a0b;
-            --surface:#1a1014;
-            --card:   #221519;
-            --border: rgba(240,69,106,0.12);
-            --muted:  #9a7f84;
-            --text:   #f5e8ea;
-        }
-        *, *::before, *::after { box-sizing: border-box; }
-        body {
-            background: var(--bg);
-            color: var(--text);
-            font-family: 'DM Sans', sans-serif;
-            margin: 0;
-            padding: 40px;
-        }
-        body::after {
-            content: '';
-            position: fixed;
-            top: -20vh; left: 50%;
-            transform: translateX(-50%);
-            width: 80vw; height: 50vh;
-            background: radial-gradient(ellipse, rgba(232,51,74,0.09) 0%, transparent 70%);
-            pointer-events: none; z-index: 0;
-        }
-        .container {
-            max-width: 640px;
-            margin: 0 auto;
-            position: relative;
-            z-index: 1;
-        }
-
-        /* ── Nav ── */
-        .back-link {
-            display: inline-flex; align-items: center; gap: 6px;
-            color: var(--muted); text-decoration: none;
-            font-size: 14px; margin-bottom: 28px; transition: color .2s;
-        }
-        .back-link:hover { color: var(--text); }
-
-        /* ── Header ── */
-        .page-header {
-            margin-bottom: 32px;
-        }
-        h1 {
-            font-family: 'Playfair Display', serif;
-            font-size: 36px; font-weight: 900;
-            background: var(--grad);
-            -webkit-background-clip: text; background-clip: text; color: transparent;
-            margin: 0 0 4px; letter-spacing: -1px;
-        }
-        .subtitle { font-size: 14px; color: var(--muted); }
-
-        /* ── Empty state ── */
-        .empty-state {
-            text-align: center;
-            padding: 80px 20px;
-            color: var(--muted);
-        }
-        .empty-state .icon { font-size: 48px; margin-bottom: 16px; opacity: 0.4; }
-        .empty-state p { font-size: 16px; margin: 0 0 20px; }
-        .empty-state a {
-            color: var(--red); text-decoration: none; font-weight: 600;
-            border-bottom: 1px solid rgba(232,51,74,0.3);
-        }
-
-        /* ── Day group ── */
-        .day-group { margin-bottom: 36px; }
-        .day-label {
-            font-size: 11px; font-weight: 700; text-transform: uppercase;
-            letter-spacing: 2px; color: var(--muted);
-            padding-bottom: 10px;
-            border-bottom: 1px solid var(--border);
-            margin-bottom: 0;
-        }
-
-        /* ── Event card ── */
+        .feed { max-width: 760px; }
         .event {
-            display: flex; align-items: flex-start; gap: 14px;
-            padding: 16px 0;
-            border-bottom: 1px solid rgba(240,69,106,0.06);
-            cursor: pointer;
-            transition: background 0.12s;
-            border-radius: 8px;
+            display: grid; grid-template-columns: 64px 1fr; gap: 22px;
+            padding: 22px 0; border-top: 1px solid var(--hair); cursor: pointer;
         }
-        .event:last-child { border-bottom: none; }
-        .event:hover { background: rgba(240,69,106,0.03); padding-left: 6px; padding-right: 6px; }
+        .day > .event:first-of-type { border-top: none; }
+        .event .poster {
+            width: 64px; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden; background: var(--card);
+            box-shadow: 0 10px 24px rgba(0,0,0,0.45); transition: transform 0.22s cubic-bezier(.2,.7,.3,1);
+        }
+        .event .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .event:hover .poster { transform: translateY(-3px) rotate(-1.5deg); }
 
-        .avatar {
-            width: 34px; height: 34px; border-radius: 50%;
-            background: var(--grad); flex-shrink: 0;
+        .who { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+        .who .av {
+            width: 26px; height: 26px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
+            background: var(--card); border: 1px solid var(--border);
             display: flex; align-items: center; justify-content: center;
-            font-weight: 700; font-size: 14px; color: #fff;
-            text-transform: uppercase; text-decoration: none;
         }
+        .who .av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .who .av span { font-family: var(--serif); font-weight: 900; font-size: 13px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+        .who .name { color: var(--text); font-weight: 600; transition: color 0.15s; }
+        .who .name:hover { color: var(--orange); }
+        .who .time { margin-left: auto; font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; }
 
-        .poster-thumb {
-            width: 38px; height: 56px; border-radius: 5px;
-            object-fit: cover; flex-shrink: 0;
-            border: 1px solid var(--border);
-            background: var(--card);
+        .event .title { font-family: var(--serif); font-weight: 700; font-size: 26px; line-height: 1.15; letter-spacing: -0.3px; margin: 8px 0 6px; }
+        .event .meta { display: flex; align-items: center; gap: 10px; }
+        .event .quote {
+            margin-top: 12px; padding-left: 16px; border-left: 2px solid var(--red);
+            font-family: var(--serif); font-style: italic; font-weight: 700; font-size: 17px; line-height: 1.5; color: rgba(245,232,234,0.85);
         }
-        .poster-placeholder {
-            width: 38px; height: 56px; border-radius: 5px;
-            background: var(--card); flex-shrink: 0;
-            border: 1px solid var(--border);
-            display: flex; align-items: center; justify-content: center;
-            font-size: 18px; color: var(--muted);
+        .tag {
+            font-family: var(--mono); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+            color: var(--orange); padding: 2px 7px; border-radius: 5px; border: 1px solid rgba(242,108,58,0.3);
         }
-
-        .event-body { flex: 1; min-width: 0; padding-top: 2px; }
-        .event-line {
-            font-size: 14px; line-height: 1.45;
-            margin-bottom: 4px;
-        }
-        .event-line .friend-name {
-            font-weight: 700; color: var(--text);
-            text-decoration: none;
-        }
-        .event-line .friend-name:hover { color: var(--orange); }
-        .event-line .movie-title {
-            font-weight: 600; color: var(--text);
-        }
-        .event-line .action { color: var(--muted); }
-
-        .event-meta {
-            display: flex; align-items: center; gap: 8px;
-            flex-wrap: wrap;
-        }
-        .stars { color: var(--orange); font-size: 12px; letter-spacing: 1px; }
-        .liked-heart { color: var(--red); font-size: 13px; }
-        .rewatch-badge {
-            display: inline-flex; align-items: center; justify-content: center;
-            width: 20px; height: 18px;
-            background: rgba(232,51,74,0.08); border-radius: 4px;
-            border: 1px solid rgba(232,51,74,0.15);
-        }
-        .rewatch-badge svg { width: 10px; height: 10px; display: block; }
-        .rewatch-badge svg path { stroke: var(--orange); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
-        .event-time { font-size: 12px; color: var(--muted); }
-
-        .snippet {
-            margin-top: 6px;
-            font-size: 13px; color: var(--muted);
-            font-style: italic; line-height: 1.5;
-            border-left: 2px solid rgba(232,51,74,0.2);
-            padding-left: 10px;
+        @media (max-width: 720px) {
+            .event { grid-template-columns: 48px 1fr; gap: 14px; }
+            .event .poster { width: 48px; }
+            .event .title { font-size: 20px; }
+            .event .quote { font-size: 15px; }
         }
     </style>
 </head>
-<body>
+<body class="ml">
+    {% include '_nav.html' %}
 
-<div class="container">
-    <a href="/" class="back-link">← Back</a>
-    <div class="page-header">
-        <h1>Activity Feed</h1>
-        <div class="subtitle">What your friends have been watching</div>
-    </div>
+    <main class="page">
+        <header class="page-hero">
+            <div class="eyebrow"><span class="dot"></span>Friends' activity</div>
+            <h1 class="display">Feed.</h1>
+            <p class="hero-sub">What the people you follow have been watching lately.</p>
+        </header>
 
-    {% if not events %}
-    <div class="empty-state">
-        <div class="icon">🎬</div>
-        <p>Nothing here yet. Add friends on your <a href="/profile">profile</a> to see what they're watching.</p>
-    </div>
-    {% else %}
-
-    {% set ns = namespace(current_day='') %}
-    {% for ev in events %}
-        {% set day = ev.entry.date.strftime('%A, %d %B %Y') %}
-        {% if day != ns.current_day %}
-            {% if ns.current_day != '' %}</div>{% endif %}
-            <div class="day-group">
-            <div class="day-label">{{ day }}</div>
-            {% set ns.current_day = day %}
-        {% endif %}
-
-        <div class="event" onclick="window.location.href='/movie/{{ ev.entry.movie_id }}'">
-            <a href="/user/{{ ev.user.username }}/diary"
-               style="width:34px;height:34px;border-radius:50%;flex-shrink:0;overflow:hidden;
-                      display:flex;align-items:center;justify-content:center;
-                      background:var(--card);border:1px solid var(--border);text-decoration:none;"
-               onclick="event.stopPropagation()">
-                {% if ev.user.avatar_path %}
-                <img src="/static/{{ ev.user.avatar_path }}"
-                     style="width:100%;height:100%;object-fit:cover;display:block;">
-                {% else %}
-                <span style="font-size:14px;font-weight:700;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;">
-                    {{ ev.user.username[0].upper() }}
-                </span>
-                {% endif %}
-            </a>
-
-            {% if ev.poster %}
-            <img class="poster-thumb" src="{{ ev.poster }}" alt="{{ ev.entry.title }}">
-            {% else %}
-            <div class="poster-placeholder">🎞</div>
+        {% if not events %}
+        <div class="empty-state">
+            <div class="big">It's quiet in here.</div>
+            <p>Add friends on your profile and their diary entries will show up in this feed.</p>
+            <a href="/profile" class="btn primary">Find friends</a>
+        </div>
+        {% else %}
+        <div class="feed">
+        {% set ns = namespace(current_day='') %}
+        {% for ev in events %}
+            {% set day = ev.entry.date.strftime('%A, %d %B') %}
+            {% if day != ns.current_day %}
+                {% if ns.current_day != '' %}</section>{% endif %}
+                <section class="day">
+                <div class="section-head">{{ day }}</div>
+                {% set ns.current_day = day %}
             {% endif %}
 
-            <div class="event-body">
-                <div class="event-line">
-                    <a class="friend-name" href="/user/{{ ev.user.username }}/diary" onclick="event.stopPropagation()">{{ ev.user.username }}</a>
-                    <span class="action">{% if ev.entry.rewatch %} rewatched{% else %} watched{% endif %}</span>
-                    <span class="movie-title"> {{ ev.entry.title }}</span>
+            <article class="event" onclick="window.location.href='/movie/{{ ev.entry.movie_id }}'">
+                <div class="poster">{% if ev.poster %}<img src="{{ ev.poster }}" alt="" loading="lazy">{% endif %}</div>
+                <div>
+                    <div class="who">
+                        <a class="av" href="/user/{{ ev.user.username }}" onclick="event.stopPropagation()">
+                            {% if ev.user.avatar_path %}<img src="/static/{{ ev.user.avatar_path }}" alt="">{% else %}<span>{{ ev.user.username[0].upper() }}</span>{% endif %}
+                        </a>
+                        <span><a class="name" href="/user/{{ ev.user.username }}" onclick="event.stopPropagation()">{{ ev.user.username }}</a> {{ 'rewatched' if ev.entry.rewatch else 'watched' }}</span>
+                        <span class="time">{{ ev.entry.date.strftime('%H:%M') }}</span>
+                    </div>
+                    <div class="title">{{ ev.entry.title }}</div>
+                    <div class="meta">
+                        {% if ev.entry.rating %}<span class="stars">{% for i in range(ev.entry.rating) %}★{% endfor %}</span>{% endif %}
+                        {% if ev.entry.liked %}<span class="heart">♥</span>{% endif %}
+                        {% if ev.entry.rewatch %}<span class="tag">Rewatch</span>{% endif %}
+                    </div>
+                    {% if ev.entry.review %}
+                    <div class="quote">{{ ev.entry.review[:180] }}{% if ev.entry.review|length > 180 %}…{% endif %}</div>
+                    {% endif %}
                 </div>
-
-                <div class="event-meta">
-                    {% if ev.entry.rating %}
-                    <span class="stars">{% for i in range(ev.entry.rating) %}★{% endfor %}</span>
-                    {% endif %}
-                    {% if ev.entry.liked %}
-                    <span class="liked-heart">♥</span>
-                    {% endif %}
-                    {% if ev.entry.rewatch %}
-                    <span class="rewatch-badge" title="Rewatch">
-                        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.1"/><path d="M21 3v6h-6"/></svg>
-                    </span>
-                    {% endif %}
-                    <span class="event-time">{{ ev.entry.date.strftime('%H:%M') }}</span>
-                </div>
-
-                {% if ev.entry.review %}
-                <div class="snippet">{{ ev.entry.review[:160] }}{% if ev.entry.review|length > 160 %}…{% endif %}</div>
-                {% endif %}
-            </div>
+            </article>
+        {% endfor %}
+        {% if ns.current_day != '' %}</section>{% endif %}
         </div>
-
-    {% endfor %}
-    {% if ns.current_day != '' %}</div>{% endif %}
-
-    {% endif %}
-</div>
-
+        {% endif %}
+    </main>
 </body>
 </html>

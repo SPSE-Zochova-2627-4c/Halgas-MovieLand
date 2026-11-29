@@ -1,202 +1,181 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <title>AI Assistant — MovieLand</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+    {% include '_head.html' %}
     <style>
-        :root {
-            --red:    #E8334A;
-            --orange: #F26C3A;
-            --bg:     #0f0a0b;
-            --surface:#1a1014;
-            --card:   #221519;
-            --border: rgba(240,69,106,0.12);
-            --muted:  #9a7f84;
-            --text:   #f5e8ea;
-        }
-        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-        body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; min-height: 100vh; display: flex; flex-direction: column; }
-
-        .page-wrap { max-width: 800px; width: 100%; margin: 0 auto; padding: 36px 24px 0; flex: 1; display: flex; flex-direction: column; }
-
-        .back-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); text-decoration: none; font-size: 14px; transition: color .2s; }
-        .back-link:hover { color: var(--text); }
-
-        .page-header { margin: 20px 0 24px; }
-        .page-header h1 { font-family: 'Playfair Display', serif; font-size: 32px; color: var(--text); margin-bottom: 6px; }
-        .page-header p { font-size: 14px; color: var(--muted); line-height: 1.5; }
-
-        /* Tabs */
-        .tabs { display: flex; gap: 4px; margin-bottom: 24px; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 4px; }
+        .ai-page { max-width: 860px; }
+        .tabs-row { display: flex; align-items: center; gap: 20px; border-bottom: 1px solid var(--hair); margin-bottom: 32px; }
+        .tabs { display: flex; gap: 26px; flex: 1; }
         .tab-btn {
-            flex: 1; padding: 10px; border: none; border-radius: 9px;
-            background: transparent; color: var(--muted); font-size: 14px;
-            font-weight: 600; font-family: 'DM Sans', sans-serif;
-            cursor: pointer; transition: all .15s;
+            background: none; border: none; padding: 12px 0 14px; margin-bottom: -1px; cursor: pointer;
+            font-family: var(--mono); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase;
+            color: var(--muted); border-bottom: 2px solid transparent; transition: color 0.15s, border-color 0.15s;
         }
-        .tab-btn.active { background: linear-gradient(135deg, var(--red), var(--orange)); color: #fff; }
-        .tab-btn:not(.active):hover { color: var(--text); }
+        .tab-btn:hover { color: var(--text); }
+        .tab-btn.active { color: var(--text); border-bottom-color: var(--red); }
+        .clear-btn { background: none; border: none; cursor: pointer; font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+        .clear-btn:hover { color: var(--red); }
+        .memory { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); padding-right: 14px; border-right: 1px solid var(--hair); }
+        .memory b { color: var(--text); font-weight: 500; }
+        @media (max-width: 720px) { .tabs-row { flex-wrap: wrap; gap: 8px 16px; } .tabs { flex-basis: 100%; } }
 
-        .tab-panel { display: none; flex: 1; flex-direction: column; }
+        .tab-panel { display: none; flex-direction: column; }
         .tab-panel.active { display: flex; }
 
-        /* ── CHAT TAB ── */
-        #chat-window {
-            flex: 1; overflow-y: auto; display: flex; flex-direction: column;
-            gap: 16px; padding-bottom: 24px; min-height: 300px; max-height: 50vh;
-        }
-        .msg { display: flex; gap: 12px; align-items: flex-start; }
+        /* chat */
+        #chat-window { display: flex; flex-direction: column; gap: 26px; padding-bottom: 24px; min-height: 280px; max-height: 56vh; overflow-y: auto; scrollbar-width: thin; }
+        .msg { display: flex; gap: 14px; align-items: flex-start; }
         .msg.user { flex-direction: row-reverse; }
         .msg-avatar {
-            width: 34px; height: 34px; border-radius: 50%;
+            width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; overflow: hidden;
             display: flex; align-items: center; justify-content: center;
-            font-size: 16px; flex-shrink: 0;
             background: var(--card); border: 1px solid var(--border);
+            font-family: var(--serif); font-weight: 900; font-size: 14px; color: var(--text);
         }
-        .msg.user .msg-avatar { background: linear-gradient(135deg, var(--red), var(--orange)); }
-        .msg-bubble {
-            max-width: 72%; background: var(--card); border: 1px solid var(--border);
-            border-radius: 16px; padding: 12px 16px; font-size: 14px; line-height: 1.6; color: var(--text);
-        }
-        .msg.user .msg-bubble { background: linear-gradient(135deg, rgba(232,51,74,0.18), rgba(242,108,58,0.12)); border-color: rgba(232,51,74,0.3); }
+        .msg-avatar.ai { background: var(--grad); border-color: transparent; color: #fff; font-family: var(--mono); font-weight: 500; font-size: 10px; letter-spacing: 0.06em; }
+        .msg-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .msg-bubble { max-width: 78%; font-size: 16px; line-height: 1.65; color: var(--text); padding-top: 4px; }
+        .msg.user .msg-bubble { background: var(--card); border: 1px solid var(--border); border-radius: 14px 14px 4px 14px; padding: 10px 16px; }
 
-        .rec-card {
-            display: flex; gap: 12px; align-items: flex-start;
-            background: var(--surface); border: 1px solid var(--border);
-            border-radius: 10px; padding: 10px 12px; margin-top: 10px;
-            text-decoration: none; color: var(--text); transition: border-color .2s;
-        }
-        .rec-card:hover { border-color: rgba(232,51,74,0.4); }
-        .rec-poster { width: 40px; height: 60px; border-radius: 6px; object-fit: cover; background: var(--card); flex-shrink: 0; }
-        .rec-poster-placeholder { width: 40px; height: 60px; border-radius: 6px; background: var(--card); display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
-        .rec-title { font-weight: 600; font-size: 13px; margin-bottom: 3px; }
-        .rec-why { font-size: 12px; color: var(--muted); line-height: 1.4; }
+        .rec-card { display: grid; grid-template-columns: 52px 1fr; gap: 16px; align-items: start; padding: 14px 0; border-top: 1px solid var(--hair); margin-top: 6px; }
+        .rec-card:first-of-type { margin-top: 14px; }
+        .rec-poster, .rec-poster-placeholder { width: 52px; aspect-ratio: 2/3; border-radius: 5px; object-fit: cover; background: var(--card); box-shadow: 0 8px 20px rgba(0,0,0,0.45); transition: transform 0.2s; }
+        .rec-card:hover .rec-poster { transform: translateY(-3px) rotate(-1.5deg); }
+        .rec-title { font-family: var(--serif); font-weight: 700; font-size: 19px; line-height: 1.2; transition: color 0.15s; }
+        .rec-card:hover .rec-title { color: var(--orange); }
+        .yr { font-family: var(--mono); font-weight: 400; font-size: 12px; color: var(--muted); margin-left: 4px; }
+        .rec-why { font-size: 14px; color: var(--muted); line-height: 1.5; margin-top: 4px; }
 
-        .typing-dots { display: flex; gap: 5px; align-items: center; padding: 4px 0; }
-        .typing-dots span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+        .typing-dots { display: flex; gap: 5px; align-items: center; padding: 10px 0; }
+        .typing-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--orange); animation: blink 1.2s infinite; }
         .typing-dots span:nth-child(2) { animation-delay: .2s; }
         .typing-dots span:nth-child(3) { animation-delay: .4s; }
         @keyframes blink { 0%,80%,100%{opacity:.2} 40%{opacity:1} }
 
-        .input-bar { position: sticky; bottom: 0; background: linear-gradient(to top, var(--bg) 70%, transparent); padding: 20px 0 28px; display: flex; gap: 10px; }
-        .input-bar input { flex: 1; background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 13px 16px; font-size: 14px; font-family: 'DM Sans', sans-serif; color: var(--text); outline: none; transition: border-color .2s; }
-        .input-bar input:focus { border-color: rgba(232,51,74,0.5); }
-        .input-bar input::placeholder { color: var(--muted); }
-        .send-btn { background: linear-gradient(135deg, var(--red), var(--orange)); border: none; border-radius: 12px; padding: 0 20px; color: #fff; font-size: 18px; cursor: pointer; transition: opacity .15s; flex-shrink: 0; }
+        .input-bar { position: sticky; bottom: 0; display: flex; gap: 12px; align-items: center; padding: 18px 0 28px; background: linear-gradient(to top, var(--bg) 75%, transparent); }
+        .input-bar input {
+            flex: 1; background: none; border: none; border-bottom: 1px solid var(--hair); outline: none; padding: 12px 0;
+            font-family: var(--serif); font-weight: 700; font-size: 22px; color: var(--text); transition: border-color 0.15s;
+        }
+        .input-bar input:focus { border-bottom-color: rgba(232,51,74,0.6); }
+        .input-bar input::placeholder { color: rgba(154,127,132,0.5); font-style: italic; }
         .send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-        .suggestion-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-        .chip { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 7px 14px; font-size: 12px; color: var(--muted); cursor: pointer; transition: all .15s; font-family: 'DM Sans', sans-serif; }
-        .chip:hover { color: var(--text); border-color: rgba(232,51,74,0.4); }
+        .suggestion-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+        .chip, .example {
+            background: transparent; border: 1px solid var(--border); border-radius: 999px; padding: 8px 14px;
+            font-size: 13px; color: var(--muted); cursor: pointer; transition: color 0.15s, border-color 0.15s;
+        }
+        .chip:hover, .example:hover { color: var(--text); border-color: rgba(232,51,74,0.45); }
 
-        /* ── IDENTIFY TAB ── */
+        /* identify */
         .identify-wrap { padding-bottom: 60px; }
-        .search-box { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 28px; }
-        .search-box label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 10px; letter-spacing: 0.04em; }
-        .search-box textarea { width: 100%; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; font-size: 14px; font-family: 'DM Sans', sans-serif; color: var(--text); resize: vertical; min-height: 110px; outline: none; transition: border-color .2s; line-height: 1.6; }
-        .search-box textarea:focus { border-color: rgba(232,51,74,0.5); }
-        .search-box textarea::placeholder { color: var(--muted); }
-        .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-        .example { background: var(--surface); border: 1px solid var(--border); border-radius: 20px; padding: 6px 12px; font-size: 12px; color: var(--muted); cursor: pointer; transition: all .15s; }
-        .example:hover { color: var(--text); border-color: rgba(232,51,74,0.4); }
-        .identify-btn { margin-top: 16px; background: linear-gradient(135deg, var(--red), var(--orange)); border: none; border-radius: 10px; padding: 13px 28px; font-size: 15px; font-weight: 600; font-family: 'DM Sans', sans-serif; color: #fff; cursor: pointer; transition: opacity .15s; width: 100%; }
+        .search-box textarea {
+            width: 100%; min-height: 130px; resize: vertical; background: none; border: none; border-bottom: 1px solid var(--hair); outline: none;
+            padding: 6px 0 16px; font-family: var(--sans); font-size: 18px; line-height: 1.65; color: var(--text); transition: border-color 0.15s;
+        }
+        .search-box textarea:focus { border-bottom-color: rgba(232,51,74,0.6); }
+        .search-box textarea::placeholder { font-family: var(--serif); font-style: italic; font-weight: 700; font-size: 22px; color: rgba(154,127,132,0.5); }
+        .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+        .identify-btn { margin-top: 22px; }
         .identify-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
-        #identify-results { display: none; }
-        .result-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 12px; }
-        .main-result { background: var(--card); border: 1px solid rgba(232,51,74,0.3); border-radius: 16px; padding: 20px; display: flex; gap: 18px; margin-bottom: 20px; text-decoration: none; color: var(--text); transition: border-color .2s; }
-        .main-result:hover { border-color: var(--red); }
-        .main-poster { width: 72px; height: 108px; border-radius: 8px; object-fit: cover; background: var(--surface); flex-shrink: 0; }
-        .main-poster-placeholder { width: 72px; height: 108px; border-radius: 8px; background: var(--surface); display: flex; align-items: center; justify-content: center; font-size: 28px; flex-shrink: 0; }
-        .main-title { font-family: 'Playfair Display', serif; font-size: 22px; margin-bottom: 4px; }
-        .main-year { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
-        .main-explanation { font-size: 13px; color: var(--text); line-height: 1.6; }
-        .confidence-badge { display: inline-block; background: rgba(232,51,74,0.15); border: 1px solid rgba(232,51,74,0.35); border-radius: 20px; padding: 3px 10px; font-size: 11px; color: var(--red); font-weight: 600; margin-bottom: 10px; }
-        .alt-grid { display: flex; flex-direction: column; gap: 10px; }
-        .alt-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; gap: 14px; align-items: center; text-decoration: none; color: var(--text); transition: border-color .2s; }
-        .alt-card:hover { border-color: rgba(232,51,74,0.35); }
-        .alt-poster { width: 36px; height: 54px; border-radius: 5px; object-fit: cover; background: var(--surface); flex-shrink: 0; }
-        .alt-poster-placeholder { width: 36px; height: 54px; border-radius: 5px; background: var(--surface); display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
-        .alt-title { font-size: 14px; font-weight: 600; margin-bottom: 3px; }
-        .alt-desc { font-size: 12px; color: var(--muted); line-height: 1.4; }
-        .loading-wrap { display: none; flex-direction: column; align-items: center; gap: 14px; padding: 40px 0; }
-        .spinner { width: 36px; height: 36px; border: 3px solid var(--border); border-top-color: var(--red); border-radius: 50%; animation: spin .8s linear infinite; }
+        #identify-results { display: none; margin-top: 8px; }
+        .main-result { display: grid; grid-template-columns: 120px 1fr; gap: 28px; align-items: start; padding-bottom: 8px; }
+        .main-poster, .main-poster-placeholder { width: 120px; aspect-ratio: 2/3; border-radius: 8px; object-fit: cover; background: var(--card); box-shadow: 0 18px 40px rgba(0,0,0,0.55); }
+        .confidence-badge { font-family: var(--mono); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--orange); margin-bottom: 10px; }
+        .main-title { font-family: var(--serif); font-weight: 900; font-size: clamp(30px, 4vw, 44px); line-height: 1.05; letter-spacing: -0.02em; transition: color 0.15s; }
+        .main-result:hover .main-title { color: var(--orange); }
+        .main-year { font-family: var(--mono); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 10px 0 14px; }
+        .main-explanation { font-size: 16px; line-height: 1.65; color: rgba(245,232,234,0.85); }
+        .alt-grid { display: flex; flex-direction: column; }
+        .alt-card { display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: center; padding: 12px 0; border-top: 1px solid var(--hair); }
+        .alt-card:first-child { border-top: none; }
+        .alt-poster, .alt-poster-placeholder { width: 40px; aspect-ratio: 2/3; border-radius: 4px; object-fit: cover; background: var(--card); }
+        .alt-title { font-family: var(--serif); font-weight: 700; font-size: 17px; transition: color 0.15s; }
+        .alt-card:hover .alt-title { color: var(--orange); }
+        .alt-desc { font-size: 13px; color: var(--muted); line-height: 1.45; margin-top: 2px; }
+        .loading-wrap { display: none; flex-direction: column; align-items: flex-start; gap: 12px; padding: 32px 0; font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+        .spinner { width: 28px; height: 28px; border: 2px solid var(--border); border-top-color: var(--red); border-radius: 50%; animation: spin .8s linear infinite; }
         @keyframes spin { to { transform: rotate(360deg); } }
-        .error-msg { background: rgba(232,51,74,0.1); border: 1px solid rgba(232,51,74,0.3); border-radius: 10px; padding: 14px 18px; font-size: 13px; color: var(--text); display: none; }
-        .try-again-btn { background: none; border: 1px solid var(--border); border-radius: 10px; padding: 10px 20px; color: var(--muted); font-size: 13px; font-family: 'DM Sans', sans-serif; cursor: pointer; margin-top: 16px; transition: all .15s; }
-        .try-again-btn:hover { color: var(--text); border-color: rgba(232,51,74,0.4); }
+        .error-msg { display: none; margin-top: 20px; border-left: 2px solid var(--red); padding: 6px 0 6px 16px; font-size: 14px; color: var(--text); }
+        .try-again-btn { margin-top: 24px; }
+        #err-toast { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--red); border-radius: 10px; padding: 10px 18px; font-size: 14px; color: var(--text); display: none; z-index: 999; box-shadow: 0 12px 30px rgba(0,0,0,0.5); }
 
-        .msg-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-        #err-toast { position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%); background: #5a1a22; border: 1px solid var(--red); border-radius: 10px; padding: 10px 18px; font-size: 13px; color: var(--text); display: none; z-index: 999; }
+        @media (max-width: 720px) {
+            .msg-bubble { max-width: 88%; font-size: 15px; }
+            .main-result { grid-template-columns: 84px 1fr; gap: 16px; }
+            .main-poster, .main-poster-placeholder { width: 84px; }
+            .input-bar input { font-size: 18px; }
+        }
     </style>
 </head>
-<body>
-<div class="page-wrap">
-    <a href="/" class="back-link">← Back</a>
+<body class="ml">
+{% include '_nav.html' %}
 
-    <div class="page-header">
-        <h1>AI Assistant</h1>
-        <p>Get personalised film recommendations or identify a film you can't remember.</p>
-    </div>
+<main class="page ai-page">
+    <header class="page-hero">
+        <div class="eyebrow"><span class="dot"></span>Ask MovieLand</div>
+        <h1 class="display">AI assistant.</h1>
+        <p class="hero-sub">Get film recommendations in plain language, or describe a film you half-remember and let the AI find it.</p>
+    </header>
 
-    <div style="display:flex;align-items:center;gap:12px;margin-bottom:0">
-        <div class="tabs" style="flex:1;margin-bottom:0">
-        <button class="tab-btn active" onclick="switchTab('chat')">Film Recommendations</button>
-        <button class="tab-btn" onclick="switchTab('identify')">Identify a Film</button>
+    <div class="tabs-row">
+        <div class="tabs">
+            <button class="tab-btn active" onclick="switchTab('chat')">Recommendations</button>
+            <button class="tab-btn" onclick="switchTab('identify')">Identify a film</button>
         </div>
-        <button onclick="clearChat()" title="Clear chat history" style="background:none;border:1px solid var(--border);border-radius:9px;padding:8px 14px;color:var(--muted);font-size:12px;font-family:'DM Sans',sans-serif;cursor:pointer;white-space:nowrap;transition:all .15s" onmouseover="this.style.color='var(--text)'" onmouseout="this.style.color='var(--muted)'">Clear chat</button>
+        <span class="memory" id="memory" title="Films the AI has already recommended to you. It won't suggest them again — even after you clear the chat.">
+            <span>Remembers <b id="memory-count">{{ memory_count }}</b> film<span id="memory-plural">{{ '' if memory_count == 1 else 's' }}</span></span>
+            <button class="clear-btn" id="forget-btn" onclick="forgetMemory()" {% if not memory_count %}style="display:none"{% endif %}>Forget</button>
+        </span>
+        <button class="clear-btn" onclick="clearChat()" title="Clear the conversation (recommendation memory is kept)">Clear chat</button>
     </div>
-    <div style="margin-bottom:24px"></div>
 
-    <!-- ── CHAT PANEL ── -->
     <div class="tab-panel active" id="panel-chat">
         <div class="suggestion-chips" id="chips"></div>
-
         <div id="chat-window"></div>
-
         <div class="input-bar">
-            <input id="msg-input" type="text" placeholder="e.g. I want something funny with Tom Hanks..." autocomplete="off">
-            <button class="send-btn" id="send-btn" onclick="sendMessage()">➤</button>
+            <input id="msg-input" type="text" placeholder="Something funny with Tom Hanks…" autocomplete="off">
+            <button class="btn primary send-btn" id="send-btn" onclick="sendMessage()">Send</button>
         </div>
     </div>
 
-    <!-- ── IDENTIFY PANEL ── -->
     <div class="tab-panel" id="panel-identify">
         <div class="identify-wrap">
             <div class="search-box">
-                <label>DESCRIBE THE FILM</label>
-                <textarea id="desc-input" placeholder="e.g. a guy relives the same day over and over and falls in love with a reporter..."></textarea>
+                <div class="label">Describe the film</div>
+                <textarea id="desc-input" placeholder="A guy relives the same day over and over…"></textarea>
                 <div class="examples" id="identify-examples"></div>
-                <button class="identify-btn" id="identify-btn" onclick="identify()">Identify Film</button>
+                <button class="btn primary identify-btn" id="identify-btn" onclick="identify()">Identify film</button>
             </div>
 
             <div class="loading-wrap" id="loading">
                 <div class="spinner"></div>
-                <div style="font-size:14px;color:var(--muted)">Searching...</div>
+                <div>Searching…</div>
             </div>
 
             <div class="error-msg" id="identify-error"></div>
 
             <div id="identify-results">
-                <div class="result-label">BEST MATCH</div>
+                <div class="section-head">Best match</div>
                 <a id="main-card" class="main-result" href="#">
                     <div id="main-poster-wrap"></div>
                     <div class="main-info">
-                        <div class="confidence-badge" id="confidence-badge">✓ High confidence</div>
+                        <div class="confidence-badge" id="confidence-badge">High confidence</div>
                         <div class="main-title" id="main-title"></div>
                         <div class="main-year" id="main-year"></div>
                         <div class="main-explanation" id="main-explanation"></div>
                     </div>
                 </a>
-                <div class="result-label" id="alt-label" style="display:none">OTHER POSSIBILITIES</div>
+                <div class="section-head" id="alt-label" style="display:none">Other possibilities</div>
                 <div class="alt-grid" id="alt-grid"></div>
-                <button class="try-again-btn" onclick="resetIdentify()">↩ Try again</button>
+                <button class="btn ghost try-again-btn" onclick="resetIdentify()">Try again</button>
             </div>
         </div>
     </div>
-</div>
+</main>
 
 <div id="err-toast"></div>
 
@@ -215,6 +194,7 @@ const sendBtn = document.getElementById('send-btn');
 let busy = false;
 
 const USER_AVATAR = {{ avatar | tojson }};
+const USER_INITIAL = {{ ((nav_user.username[0] | upper) if nav_user else 'Y') | tojson }};
 
 function scrollDown() { chatWindow.scrollTop = chatWindow.scrollHeight; }
 
@@ -222,8 +202,9 @@ function avatarHTML(role) {
     if (role === 'user' && USER_AVATAR) {
         return `<div class="msg-avatar"><img src="${USER_AVATAR}" alt="You"></div>`;
     }
-    const emoji = role === 'user' ? '🎬' : '🤖';
-    return `<div class="msg-avatar">${emoji}</div>`;
+    return role === 'user'
+        ? `<div class="msg-avatar">${USER_INITIAL}</div>`
+        : `<div class="msg-avatar ai">AI</div>`;
 }
 
 function appendMsg(role, html, save = true) {
@@ -263,7 +244,7 @@ function loadHistory() {
 function showTyping() {
     const div = document.createElement('div');
     div.className = 'msg ai'; div.id = 'typing-indicator';
-    div.innerHTML = `<div class="msg-avatar">🤖</div><div class="msg-bubble"><div class="typing-dots"><span></span><span></span><span></span></div></div>`;
+    div.innerHTML = `<div class="msg-avatar ai">AI</div><div class="msg-bubble"><div class="typing-dots"><span></span><span></span><span></span></div></div>`;
     chatWindow.appendChild(div); scrollDown();
 }
 function removeTyping() { const t = document.getElementById('typing-indicator'); if (t) t.remove(); }
@@ -277,9 +258,9 @@ function showToast(msg) {
 function renderMovieCards(movies) {
     if (!movies || !movies.length) return '';
     return movies.map(m => {
-        const poster = m.poster ? `<img class="rec-poster" src="${m.poster}" alt="${m.title}">` : `<div class="rec-poster-placeholder">🎬</div>`;
+        const poster = m.poster ? `<img class="rec-poster" src="${m.poster}" alt="">` : `<div class="rec-poster-placeholder"></div>`;
         const href = m.tmdb_id ? `/movie-redirect/${m.tmdb_id}` : '#';
-        return `<a class="rec-card" href="${href}">${poster}<div class="rec-info"><div class="rec-title">${m.title}${m.year ? ' <span style="color:var(--muted);font-weight:400">('+m.year+')</span>' : ''}</div><div class="rec-why">${m.reason || ''}</div></div></a>`;
+        return `<a class="rec-card" href="${href}">${poster}<div class="rec-info"><div class="rec-title">${esc(m.title || '')}${m.year ? ' <span class="yr">'+esc(String(m.year))+'</span>' : ''}</div><div class="rec-why">${esc(m.reason || '')}</div></div></a>`;
     }).join('');
 }
 
@@ -301,6 +282,7 @@ async function sendMessage(text) {
             let html = `<div style="margin-bottom:${data.movies && data.movies.length ? '4px':'0'}">${esc(data.text).replace(/\n/g,'<br>')}</div>`;
             html += renderMovieCards(data.movies);
             appendMsg('ai', html);
+            if (typeof data.memory_count === 'number') setMemoryCount(data.memory_count);
         }
     } catch(e) { removeTyping(); showToast('Connection failed. Please try again.'); }
     busy = false; sendBtn.disabled = false; input.focus();
@@ -311,7 +293,7 @@ input.addEventListener('keydown', e => { if (e.key === 'Enter') sendMessage(); }
 const hadHistory = loadHistory();
 if (!hadHistory) {
     // Fresh session — show welcome message, chips already visible
-    appendMsg('ai', 'Hi! Tell me what you\'re in the mood for — a genre, actor, vibe, or a film you already love. 🎬');
+    appendMsg('ai', 'Hi! Tell me what you\'re in the mood for — a genre, actor, vibe, or a film you already love.');
 } else {
     // Restored session — hide chips since chat is already going
     document.getElementById('chips').style.display = 'none';
@@ -326,7 +308,7 @@ function setLoading(on) {
 }
 
 function posterImg(url, cls, ph) {
-    return url ? `<img class="${cls}" src="${url}" alt="">` : `<div class="${ph}">🎬</div>`;
+    return url ? `<img class="${cls}" src="${url}" alt="">` : `<div class="${ph}"></div>`;
 }
 
 function resetIdentify() {
@@ -353,16 +335,16 @@ async function identify() {
         document.getElementById('main-title').textContent = m.title || 'Unknown film';
         document.getElementById('main-year').textContent = m.year ? `${m.year}${m.director ? ' · ' + m.director : ''}` : (m.director || '');
         document.getElementById('main-explanation').textContent = m.explanation || '';
-        document.getElementById('confidence-badge').textContent = m.confidence === 'high' ? '✓ High confidence' : '~ Probable match';
+        document.getElementById('confidence-badge').textContent = m.confidence === 'high' ? 'High confidence' : 'Probable match';
         document.getElementById('main-card').href = m.tmdb_id ? `/movie-redirect/${m.tmdb_id}` : '#';
 
         const altGrid = document.getElementById('alt-grid');
         altGrid.innerHTML = '';
         if (data.alternatives && data.alternatives.length) {
-            document.getElementById('alt-label').style.display = 'block';
+            document.getElementById('alt-label').style.display = '';
             data.alternatives.forEach(a => {
                 const href = a.tmdb_id ? `/movie-redirect/${a.tmdb_id}` : '#';
-                altGrid.innerHTML += `<a class="alt-card" href="${href}">${posterImg(a.poster,'alt-poster','alt-poster-placeholder')}<div><div class="alt-title">${a.title}${a.year?' <span style="color:var(--muted);font-weight:400">('+a.year+')</span>':''}</div><div class="alt-desc">${a.reason||''}</div></div></a>`;
+                altGrid.innerHTML += `<a class="alt-card" href="${href}">${posterImg(a.poster,'alt-poster','alt-poster-placeholder')}<div><div class="alt-title">${esc(a.title || '')}${a.year?' <span class="yr">'+esc(String(a.year))+'</span>':''}</div><div class="alt-desc">${esc(a.reason||'')}</div></div></a>`;
             });
         } else { document.getElementById('alt-label').style.display = 'none'; }
         document.getElementById('identify-results').style.display = 'block';
@@ -469,11 +451,28 @@ renderIdentifyExamples();
 // loadHistory returns true if history was restored (chips stay hidden)
 // returns false if no history (chips stay visible for first-time use)
 
+function setMemoryCount(n) {
+    document.getElementById('memory-count').textContent = n;
+    document.getElementById('memory-plural').textContent = n === 1 ? '' : 's';
+    document.getElementById('forget-btn').style.display = n ? '' : 'none';
+}
+
+async function forgetMemory() {
+    if (!confirm('Forget every film the AI has recommended to you? It may suggest them again afterwards.')) return;
+    try {
+        const res = await fetch('/api/ai-chat/forget', { method: 'POST' });
+        if (res.ok) setMemoryCount(0);
+        else showToast('Could not reset the memory.');
+    } catch (e) { showToast('Could not reset the memory.'); }
+}
+
 function clearChat() {
+    // Clears the conversation on screen and on the server; the recommendation memory stays.
+    fetch('/api/ai-chat/clear', { method: 'POST' }).catch(() => {});
     try { localStorage.removeItem(STORAGE_KEY); } catch(e) {}
     chatWindow.innerHTML = '';
-    document.getElementById('chips').style.display = 'flex';
-    appendMsg('ai', 'Hi! Tell me what you\'re in the mood for — a genre, actor, vibe, or a film you already love. 🎬');
+    document.getElementById('chips').style.display = '';
+    appendMsg('ai', 'Hi! Tell me what you\'re in the mood for — a genre, actor, vibe, or a film you already love.');
 }
 </script>
 </body>

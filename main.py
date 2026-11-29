@@ -80,6 +80,9 @@ class User(db.Model):
     password = db.Column(db.String(200), nullable=False)
     bio = db.Column(db.String(300), nullable=True)
     avatar_path = db.Column(db.String(300), nullable=True)  # relative path under static/avatars/
+    # profile banner: one of the user's Top 4 films and the TMDB backdrop file_path to show
+    banner_movie_id = db.Column(db.Integer, nullable=True)
+    banner_path = db.Column(db.String(300), nullable=True)
     # relationship: a user can have many movies
     movies = db.relationship('Movie', backref='owner', lazy=True)
 
@@ -120,6 +123,12 @@ def get_current_user():
     if "user_id" in session:
         return User.query.get(session["user_id"])
     return None
+
+
+@app.context_processor
+def inject_nav_user():
+    """Make the logged-in user available to the shared navigation (_nav.html)."""
+    return {'nav_user': get_current_user()}
 
 def _tmdb_runtime_genres(data):
     """Extract runtime (int|None) and genres (comma-separated str|None) from a TMDB response dict."""
@@ -186,6 +195,23 @@ with app.app_context():
             conn.commit()
         if 'genres' not in cols:
             cur.execute("ALTER TABLE movie ADD COLUMN genres VARCHAR(500);")
+            conn.commit()
+        cur.close()
+        conn.close()
+    except Exception:
+        pass
+
+    # Ensure user.banner_movie_id and user.banner_path columns exist (safe ALTER)
+    try:
+        conn = db.engine.raw_connection()
+        cur = conn.cursor()
+        cur.execute("PRAGMA table_info('user')")
+        cols = [row[1] for row in cur.fetchall()]
+        if 'banner_movie_id' not in cols:
+            cur.execute("ALTER TABLE user ADD COLUMN banner_movie_id INTEGER;")
+            conn.commit()
+        if 'banner_path' not in cols:
+            cur.execute("ALTER TABLE user ADD COLUMN banner_path VARCHAR(300);")
             conn.commit()
         cur.close()
         conn.close()
@@ -1243,7 +1269,96 @@ def profile():
             'rating': rating
         }
 
-    return render_template('profile.html', user=user, movies=movies, top4=top4)
+    return render_template('profile.html', user=user, movies=movies, top4=top4,
+                           stats=_profile_stats(user), banner=_profile_banner(user, top4))
+
+
+def _profile_stats(user):
+    """Headline numbers for a profile hero."""
+    diary_q = Movie.query.filter_by(category='diary', user_id=user.id)
+    year_start = datetime(datetime.utcnow().year, 1, 1)
+    total_minutes = db.session.query(db.func.coalesce(db.func.sum(Movie.runtime), 0)) \
+        .filter(Movie.category == 'diary', Movie.user_id == user.id).scalar() or 0
+    return {
+        'films': diary_q.count(),
+        'this_year': diary_q.filter(Movie.date >= year_start).count(),
+        'hours': int(round(total_minutes / 60)),
+        'watchlist': Movie.query.filter_by(category='watchlist', user_id=user.id).count(),
+    }
+
+
+def _profile_banner(user, top4):
+    """Banner image for a profile; only shown while the chosen film is still one of the Top 4."""
+    if not (user.banner_movie_id and user.banner_path):
+        return None
+    slot = next((t for t in top4.values() if t['movie_id'] == user.banner_movie_id), None)
+    if not slot:
+        return None
+    return {'url': f"https://image.tmdb.org/t/p/w1280{user.banner_path}", 'title': slot['title']}
+
+
+def _banner_backdrop_path(user, movie_id):
+    """Backdrop file_path for a film: the user's chosen backdrop if set, else TMDB's default."""
+    pref = MovieImagePref.query.filter_by(user_id=user.id, movie_id=movie_id).first()
+    if pref and pref.backdrop_path:
+        return pref.backdrop_path
+    try:
+        r = requests.get(f'https://api.themoviedb.org/3/movie/{movie_id}',
+                         params={'api_key': API_KEY}, timeout=8)
+        return r.json().get('backdrop_path')
+    except Exception:
+        return None
+
+
+@app.route('/profile/banner/options')
+def profile_banner_options():
+    """Top 4 films with their backdrops, for the banner picker."""
+    user = get_current_user()
+    if not user:
+        return jsonify({'error': 'not_logged_in'}), 401
+    options = []
+    for s in Top4Slot.query.filter_by(user_id=user.id).order_by(Top4Slot.slot).all():
+        path = _banner_backdrop_path(user, s.movie_id)
+        options.append({
+            'slot': s.slot,
+            'movie_id': s.movie_id,
+            'title': s.title,
+            'backdrop': f"https://image.tmdb.org/t/p/w780{path}" if path else None,
+            'selected': s.movie_id == user.banner_movie_id,
+        })
+    return jsonify({'options': options})
+
+
+@app.route('/profile/banner', methods=['POST'])
+def profile_banner_set():
+    """Set the profile banner to one of the user's Top 4 films, or clear it (movie_id: null)."""
+    user = get_current_user()
+    if not user:
+        return jsonify({'success': False, 'error': 'not_logged_in'}), 401
+    movie_id = (request.get_json(silent=True) or {}).get('movie_id')
+
+    if movie_id is None:
+        user.banner_movie_id = None
+        user.banner_path = None
+        db.session.commit()
+        return jsonify({'success': True, 'banner': None})
+
+    try:
+        movie_id = int(movie_id)
+    except (TypeError, ValueError):
+        return jsonify({'success': False, 'error': 'invalid_movie'}), 400
+    slot = Top4Slot.query.filter_by(user_id=user.id, movie_id=movie_id).first()
+    if not slot:
+        return jsonify({'success': False, 'error': 'The banner must be one of your Top 4 films.'}), 400
+    path = _banner_backdrop_path(user, movie_id)
+    if not path:
+        return jsonify({'success': False, 'error': 'This film has no backdrop image.'}), 422
+
+    user.banner_movie_id = movie_id
+    user.banner_path = path
+    db.session.commit()
+    return jsonify({'success': True, 'banner': {
+        'url': f"https://image.tmdb.org/t/p/w1280{path}", 'title': slot.title}})
 
 
 @app.route('/profile/update', methods=['POST'])
@@ -1896,7 +2011,9 @@ def public_profile(username):
         movies=movies,
         top4=top4,
         friendship_status=friendship_status,
-        is_self=is_self
+        is_self=is_self,
+        stats=_profile_stats(viewed_user),
+        banner=_profile_banner(viewed_user, top4),
     )
 
 
@@ -2095,9 +2212,19 @@ def import_letterboxd():
                         'date': date_str, 'rewatch': rewatch})
         diary_keys.add((title.lower(), year))
 
+    # ratings.csv: used only to give watched.csv films their rating, and to spot
+    # films that were rated but never watched (see repair step below)
+    ratings_rows = parse_csv_from_zip('ratings.csv')
+    ratings_map = {}
+    for row in ratings_rows:
+        t = (row.get('Name') or '').strip()
+        if t:
+            ratings_map[(t.lower(), (row.get('Year') or '').strip())] = parse_rating((row.get('Rating') or '').strip())
+
     # Step 2: fallback — watched.csv for films not already covered by diary.csv
+    watched_rows = parse_csv_from_zip('watched.csv')
     if import_watched:
-        for row in parse_csv_from_zip('watched.csv'):
+        for row in watched_rows:
             title    = (row.get('Name') or '').strip()
             year     = (row.get('Year') or '').strip()
             date_str = (row.get('Date') or '').strip()
@@ -2105,14 +2232,14 @@ def import_letterboxd():
                 continue
             if (title.lower(), year) in diary_keys:
                 continue  # already have this from diary.csv
-            entries.append({'name': title, 'year': year, 'rating': None,
+            rating_int = ratings_map.get((title.lower(), year)) if import_ratings else None
+            entries.append({'name': title, 'year': year, 'rating': rating_int,
                             'date': date_str, 'rewatch': False})
 
     found = len(entries)
     imported = 0
     skipped = 0
     not_found = 0
-    ratings_only_skipped = 0
 
     # Cache TMDB lookups so rewatches of the same film don't hit the API twice
     tmdb_cache = {}  # (title_lower, year) -> {tmdb_id, poster_path, runtime, genres, title}
@@ -2198,6 +2325,17 @@ def import_letterboxd():
             except Exception:
                 pass
 
+        # Rewatches: skip if this film is already logged on the same watch date,
+        # so importing the same export again doesn't duplicate them
+        if rewatch:
+            same_day = Movie.query.filter(
+                Movie.user_id == user.id, Movie.category == 'diary', Movie.movie_id == tmdb_id,
+                db.func.date(Movie.date) == entry_date.date().isoformat(),
+            ).first()
+            if same_day:
+                skipped += 1
+                continue
+
         new_entry = Movie(
             movie_id=tmdb_id,
             title=cached['title'],
@@ -2215,12 +2353,64 @@ def import_letterboxd():
 
     db.session.commit()
 
+    # ── Repair 1: remove films an older import added from ratings.csv only ──
+    # A diary entry is removed only when ALL of these hold, so films logged
+    # directly in MovieLand are never touched:
+    #   - the export has a watch history (diary.csv or watched.csv) to compare against
+    #   - the film is in ratings.csv but in neither diary.csv nor watched.csv
+    #   - the entry has no written review (imports never write one)
+    #   - it is the very same film (TMDB id resolved from the rated title AND year),
+    #     so e.g. a rated-only "Dune (1984)" never removes a logged "Dune (2021)"
+    watched_keys = {((r.get('Name') or '').strip().lower(), (r.get('Year') or '').strip())
+                    for r in list(parse_csv_from_zip('diary.csv')) + watched_rows}
+    watched_keys.discard(('', ''))
+    rated_only = [k for k in ratings_map if k not in watched_keys]
+    removed_titles = []
+    if watched_keys and rated_only:
+        rated_only_titles = {t for (t, _y) in rated_only}
+        candidates = [e for e in Movie.query.filter_by(category='diary', user_id=user.id).all()
+                      if (e.title or '').strip().lower() in rated_only_titles and not (e.review or '').strip()]
+        if candidates:
+            # resolve only the rated-only films that could match an entry
+            rated_only_ids = set()
+            for (t, y) in rated_only:
+                if t in {(e.title or '').strip().lower() for e in candidates}:
+                    tid, _p, _y = _tmdb_search_first(t, y)
+                    if tid:
+                        rated_only_ids.add(tid)
+            for entry in candidates:
+                if entry.movie_id in rated_only_ids:
+                    removed_titles.append(entry.title)
+                    db.session.delete(entry)
+            db.session.commit()
+
+    # ── Repair 2: fill in runtime/genres for any diary entry still missing them ──
+    runtimes_fixed = 0
+    detail_cache = {}
+    for entry in Movie.query.filter_by(category='diary', user_id=user.id).filter(Movie.runtime == None).all():
+        if entry.movie_id not in detail_cache:
+            try:
+                d = requests.get(f"https://api.themoviedb.org/3/movie/{entry.movie_id}?api_key={API_KEY}", timeout=8).json()
+                detail_cache[entry.movie_id] = _tmdb_runtime_genres(d)
+            except Exception:
+                detail_cache[entry.movie_id] = (None, None)
+            time.sleep(0.15)
+        rt, genres_str = detail_cache[entry.movie_id]
+        if rt:
+            entry.runtime = rt
+            entry.genres = entry.genres or genres_str
+            runtimes_fixed += 1
+    db.session.commit()
+
     return jsonify({
         'found': found,
         'imported': imported,
         'skipped': skipped,
         'not_found': not_found,
-        'ratings_only_skipped': ratings_only_skipped,
+        'ratings_only_skipped': len(rated_only) if watched_keys else 0,
+        'removed_rated_only': len(removed_titles),
+        'removed_titles': removed_titles[:30],
+        'runtimes_fixed': runtimes_fixed,
     })
 
 
@@ -2277,88 +2467,6 @@ def leaderboard():
                            current_user=current_user)
 
 
-# 🧹 CLEANUP: remove diary entries that came from ratings.csv only (never watched)
-@app.route('/settings/cleanup-ratings-only', methods=['POST'])
-def cleanup_ratings_only():
-    import zipfile, csv, io
-    user = get_current_user()
-    if not user:
-        return jsonify({'error': 'Not logged in'}), 401
-
-    f = request.files.get('file')
-    if not f or not f.filename.endswith('.zip'):
-        return jsonify({'error': 'Please upload a valid Letterboxd ZIP file.'}), 400
-
-    try:
-        zf = zipfile.ZipFile(io.BytesIO(f.read()))
-    except Exception:
-        return jsonify({'error': 'Could not open ZIP file.'}), 400
-
-    def parse_csv_from_zip(filename):
-        for name in zf.namelist():
-            if name.lower().endswith(filename.lower()):
-                with zf.open(name) as fh:
-                    text = fh.read().decode('utf-8-sig')
-                    return list(csv.DictReader(io.StringIO(text)))
-        return []
-
-    # diary.csv contains only films the user actually logged as watched.
-    # Any film NOT in diary.csv was never logged — it was only rated or only in watched history.
-    # We keep films that appear in diary.csv or watched.csv (both are valid logged watches).
-    watched_titles = set()
-    for row in parse_csv_from_zip('diary.csv'):
-        title = (row.get('Name') or '').strip()
-        if title:
-            watched_titles.add(title.lower())
-    for row in parse_csv_from_zip('watched.csv'):
-        title = (row.get('Name') or '').strip()
-        if title:
-            watched_titles.add(title.lower())
-
-    # Any diary entry whose title is NOT in either CSV was imported incorrectly
-    # (came from ratings.csv only in the old broken import).
-    diary_entries = Movie.query.filter_by(category='diary', user_id=user.id).all()
-    removed = 0
-    for entry in diary_entries:
-        title_lower = (entry.title or '').lower().strip()
-        if title_lower not in watched_titles:
-            db.session.delete(entry)
-            removed += 1
-
-    db.session.commit()
-    return jsonify({'removed': removed})
-
-
-# 🔧 BACKFILL runtime/genres for existing diary entries that are missing them
-@app.route('/settings/backfill-runtime', methods=['POST'])
-def backfill_runtime():
-    import time
-    user = get_current_user()
-    if not user:
-        return jsonify({'error': 'Not logged in'}), 401
-
-    missing = Movie.query.filter_by(category='diary', user_id=user.id).filter(Movie.runtime == None).all()
-    updated = 0
-    failed = 0
-    for entry in missing:
-        try:
-            resp = requests.get(
-                f"https://api.themoviedb.org/3/movie/{entry.movie_id}?api_key={API_KEY}",
-                timeout=8
-            )
-            data = resp.json()
-            rt, genres_str = _tmdb_runtime_genres(data)
-            entry.runtime = rt
-            entry.genres = genres_str
-            updated += 1
-        except Exception:
-            failed += 1
-        time.sleep(0.15)
-
-    db.session.commit()
-    return jsonify({'updated': updated, 'failed': failed, 'remaining': failed})
-
-
 @app.route('/settings/delete-account', methods=['POST'])
 def delete_account():
     user = get_current_user()
@@ -2379,6 +2487,7 @@ def delete_account():
     # Delete all user data
     Movie.query.filter_by(user_id=user.id).delete()
     MovieImagePref.query.filter_by(user_id=user.id).delete()
+    AIRecommendation.query.filter_by(user_id=user.id).delete()
     db.session.delete(user)
     db.session.commit()
 
@@ -2387,56 +2496,126 @@ def delete_account():
 
 
 # ─────────────────────────────────────────────
-#  AI FEATURES  (Gemini API)
+#  AI FEATURES  (OpenRouter API)
 # ─────────────────────────────────────────────
 import json as _json
 
 OPENROUTER_API_KEY = os.getenv('OPENROUTER_API_KEY', '')
 if OPENROUTER_API_KEY in ('', 'your_openrouter_api_key_here'): OPENROUTER_API_KEY = ''
 OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions'
-OPENROUTER_MODEL = 'meta-llama/llama-3.1-8b-instruct'
+# Cheap model with structured-output (JSON schema) support; overridable via env.
+OPENROUTER_MODEL = os.getenv('OPENROUTER_MODEL', 'openai/gpt-4o-mini')
+
+AI_KEY_MISSING_MSG = ('AI is not configured: OPENROUTER_API_KEY is missing in api.env. '
+                      'Get a key at openrouter.ai/keys.')
+
+# JSON schemas for structured outputs (strict mode: every property required,
+# no additional properties).
+_MOVIE_SUGGESTION_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'title': {'type': 'string'},
+        'year': {'type': 'string'},
+        'reason': {'type': 'string'},
+    },
+    'required': ['title', 'year', 'reason'],
+    'additionalProperties': False,
+}
+
+CHAT_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'reply': {'type': 'string', 'description': 'Conversational answer to the user.'},
+        'movies': {
+            'type': 'array',
+            'description': '2-4 recommended movies, or empty if the message is not about films.',
+            'items': _MOVIE_SUGGESTION_SCHEMA,
+        },
+    },
+    'required': ['reply', 'movies'],
+    'additionalProperties': False,
+}
+
+IDENTIFY_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'main': {
+            'type': 'object',
+            'properties': {
+                'title': {'type': 'string'},
+                'year': {'type': 'string'},
+                'director': {'type': 'string'},
+                'explanation': {'type': 'string'},
+                'confidence': {'type': 'string', 'enum': ['high', 'medium']},
+            },
+            'required': ['title', 'year', 'director', 'explanation', 'confidence'],
+            'additionalProperties': False,
+        },
+        'alternatives': {
+            'type': 'array',
+            'description': '0-3 other films that could match.',
+            'items': _MOVIE_SUGGESTION_SCHEMA,
+        },
+    },
+    'required': ['main', 'alternatives'],
+    'additionalProperties': False,
+}
 
 
-def _gemini(prompt: str, system: str = '') -> str:
-    """Call OpenRouter and return the text response."""
+class AIError(Exception):
+    pass
+
+
+def _ai_request(prompt: str, system: str, schema_name: str, schema: dict,
+                temperature: float = 0.7) -> dict:
+    """Call OpenRouter with a strict JSON schema and return the parsed object."""
     headers = {
         'Content-Type': 'application/json',
         'Authorization': f'Bearer {OPENROUTER_API_KEY}',
         'HTTP-Referer': 'http://localhost:5000',
         'X-Title': 'MovieLand',
     }
-    messages = []
-    if system:
-        messages.append({'role': 'system', 'content': system})
-    messages.append({'role': 'user', 'content': prompt})
-
-    # Try the configured model, then fall back without :free suffix if needed
-    models_to_try = [OPENROUTER_MODEL]
-    if OPENROUTER_MODEL.endswith(':free'):
-        models_to_try.append(OPENROUTER_MODEL[:-5])
-
-    last_err = None
-    for model in models_to_try:
-        body = {
-            'model': model,
-            'messages': messages,
-            'max_tokens': 512,
-            'temperature': 0.7,
-        }
+    body = {
+        'model': OPENROUTER_MODEL,
+        'messages': [
+            {'role': 'system', 'content': system},
+            {'role': 'user', 'content': prompt},
+        ],
+        'max_tokens': 800,
+        'temperature': temperature,
+        'response_format': {
+            'type': 'json_schema',
+            'json_schema': {'name': schema_name, 'strict': True, 'schema': schema},
+        },
+        # Only route to providers that actually honour response_format.
+        'provider': {'require_parameters': True},
+    }
+    try:
         r = requests.post(OPENROUTER_URL, headers=headers, json=body, timeout=30)
-        if r.ok:
-            data = r.json()
-            choices = data.get('choices', [])
-            if choices:
-                return choices[0]['message']['content']
-            raise Exception('OpenRouter nevrátil žiadnu odpoveď')
-        try:
-            err = r.json().get('error', {})
-            last_err = err.get('message', r.text)
-        except Exception:
-            last_err = r.text
+    except requests.RequestException as e:
+        raise AIError(f'Could not reach the AI service ({e.__class__.__name__}).')
 
-    raise Exception(last_err or 'OpenRouter chyba')
+    if not r.ok:
+        try:
+            msg = r.json().get('error', {}).get('message') or r.text
+        except Exception:
+            msg = r.text
+        if r.status_code == 401:
+            msg = 'Invalid OpenRouter API key. Check OPENROUTER_API_KEY in api.env.'
+        elif r.status_code == 402:
+            msg = 'OpenRouter account has insufficient credits.'
+        app.logger.warning('OpenRouter error %s: %s', r.status_code, msg)
+        raise AIError(f'AI service error ({r.status_code}): {msg}')
+
+    choices = r.json().get('choices') or []
+    content = (choices[0].get('message', {}).get('content') if choices else None) or ''
+    if not content.strip():
+        raise AIError('The AI service returned an empty response.')
+    try:
+        return _json.loads(content)
+    except ValueError:
+        app.logger.warning('AI returned non-JSON content: %r', content[:300])
+        raise AIError('The AI returned an invalid response. Please try again.')
 
 
 def _tmdb_poster(tmdb_id):
@@ -2453,23 +2632,75 @@ def _tmdb_poster(tmdb_id):
         return None
 
 
-def _tmdb_search_first(title: str):
-    """Search TMDB for a title, return (tmdb_id, poster_url, year) or (None,None,None)."""
+def _tmdb_search_first(title: str, year=None):
+    """Search TMDB for a title (optionally a release year), return (tmdb_id, poster_url, year) or (None,None,None).
+
+    Searches in English (AI returns original/English titles). If a year is given, results from
+    that year are preferred, then +/-1 year (TMDB dates can differ from festival/local releases),
+    then TMDB's top result.
+    """
+    if not title:
+        return None, None, None
+    year = str(year or '').strip()[:4]
+    year = year if year.isdigit() else None
+
+    def _search(extra=None):
+        params = {'api_key': API_KEY, 'query': title, 'language': 'en-US', 'include_adult': 'false'}
+        if extra:
+            params.update(extra)
+        r = requests.get('https://api.themoviedb.org/3/search/movie', params=params, timeout=6)
+        return r.json().get('results', [])
+
     try:
-        r = requests.get(
-            f'https://api.themoviedb.org/3/search/movie?api_key={API_KEY}&query={requests.utils.quote(title)}&language=sk',
-            timeout=6
-        )
-        results = r.json().get('results', [])
+        results = _search({'primary_release_year': year}) if year else []
+        if not results:
+            results = _search()
         if not results:
             return None, None, None
+
         m = results[0]
+        if year:
+            def _yr(x):
+                y = (x.get('release_date') or '')[:4]
+                return int(y) if y.isdigit() else None
+            target = int(year)
+            for tolerance in (0, 1):
+                match = next((x for x in results if _yr(x) is not None and abs(_yr(x) - target) <= tolerance), None)
+                if match:
+                    m = match
+                    break
         tmdb_id = m.get('id')
         poster = f'https://image.tmdb.org/t/p/w154{m["poster_path"]}' if m.get('poster_path') else None
         year = (m.get('release_date') or '')[:4] or None
         return tmdb_id, poster, year
     except Exception:
         return None, None, None
+
+
+# ── 3.0  AI recommendation memory ────────────
+class AIRecommendation(db.Model):
+    """Films the AI chat has already recommended to a user. Survives 'Clear chat'
+    so the assistant doesn't suggest the same films again."""
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('user.id'), nullable=False, index=True)
+    tmdb_id = db.Column(db.Integer, nullable=True)
+    title = db.Column(db.String(300), nullable=False)
+    year = db.Column(db.String(10), nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+with app.app_context():
+    db.create_all()
+
+AI_MEMORY_PROMPT_LIMIT = 150   # most recent remembered films sent to the model
+
+
+def _norm_title(t):
+    return ' '.join((t or '').lower().split())
+
+
+def _ai_memory(user):
+    return AIRecommendation.query.filter_by(user_id=user.id).order_by(AIRecommendation.created_at.desc()).all()
 
 
 # ── 3.1  AI Chat page ────────────────────────
@@ -2479,21 +2710,43 @@ def ai_chat_page():
     if not user:
         return redirect(url_for('login'))
     avatar = '/static/' + user.avatar_path if user.avatar_path else None
-    return render_template('ai_chat.html', avatar=avatar)
+    memory_count = AIRecommendation.query.filter_by(user_id=user.id).count()
+    return render_template('ai_chat.html', avatar=avatar, memory_count=memory_count)
+
+
+@app.route('/api/ai-chat/clear', methods=['POST'])
+def api_ai_chat_clear():
+    """Clear the conversation context. Recommendation memory is kept."""
+    if not get_current_user():
+        return jsonify({'error': 'not_logged_in'}), 401
+    session.pop('ai_chat_history', None)
+    return jsonify({'ok': True})
+
+
+@app.route('/api/ai-chat/forget', methods=['POST'])
+def api_ai_chat_forget():
+    """Forget every film the AI has recommended to this user."""
+    user = get_current_user()
+    if not user:
+        return jsonify({'error': 'not_logged_in'}), 401
+    removed = AIRecommendation.query.filter_by(user_id=user.id).delete()
+    db.session.commit()
+    return jsonify({'ok': True, 'removed': removed})
 
 
 # ── 3.1  AI Chat API ─────────────────────────
 @app.route('/api/ai-chat', methods=['POST'])
 def api_ai_chat():
-    if not get_current_user():
+    user = get_current_user()
+    if not user:
         return jsonify({'error': 'You need to be logged in to use the AI chat.'}), 401
     if not OPENROUTER_API_KEY:
-        return jsonify({'error': 'OpenRouter API kľúč nie je nastavený. Doplň OPENROUTER_API_KEY do súboru api.env (získaš ho zadarmo na openrouter.ai/keys)'}), 503
+        return jsonify({'error': AI_KEY_MISSING_MSG}), 503
 
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True) or {}
     user_msg = (data.get('message') or '').strip()
     if not user_msg:
-        return jsonify({'error': 'Prázdna správa'}), 400
+        return jsonify({'error': 'Message is empty.'}), 400
 
     # Keep a rolling history in the session (last 10 turns)
     history = session.get('ai_chat_history', [])
@@ -2501,62 +2754,69 @@ def api_ai_chat():
     history = history[-10:]
 
     history_text = '\n'.join(
-        f"{'Používateľ' if h['role'] == 'user' else 'Asistent'}: {h['text']}"
+        f"{'User' if h['role'] == 'user' else 'Assistant'}: {h['text']}"
         for h in history
     )
 
     system = (
-        "You are a film assistant for MovieLand. Recommend movies based on what the user writes. "
-        "Always reply in English. "
-        "Na konci každej odpovede vráť JSON blok takto (nič iné za ním): "
-        '```json\n{"movies":[{"title":"...","year":"...","reason":"..."}]}\n```'
-        "List 2-4 movies. If the question is not about films, return an empty list."
+        "You are a friendly film assistant for MovieLand. Recommend movies based on what the user writes. "
+        "Always answer in English, even if the user writes in another language. "
+        "Put your conversational answer in 'reply' and list 2-4 recommended movies in 'movies', "
+        "each with its original title, release year and a one-sentence reason. "
+        "If the message is not about films, answer briefly and return an empty 'movies' list."
     )
 
-    prompt = f"História rozhovoru:\n{history_text}\n\nOdpovedz na poslednú správu používateľa."
+    # Long-term memory: films already recommended (kept across 'Clear chat')
+    memory = _ai_memory(user)
+    seen_ids = {r.tmdb_id for r in memory if r.tmdb_id}
+    seen_titles = {_norm_title(r.title) for r in memory}
+    if memory:
+        listed = '; '.join(f"{r.title} ({r.year})" if r.year else r.title
+                           for r in memory[:AI_MEMORY_PROMPT_LIMIT])
+        system += (
+            " You have already recommended these films to this user in earlier conversations: "
+            f"{listed}. Never put any of them in 'movies' again — always suggest different films. "
+            "You may mention them in 'reply' only if the user asks about them."
+        )
+
+    prompt = f"Conversation history:\n{history_text}\n\nRespond to the user's last message."
 
     try:
-        raw = _gemini(prompt, system)
-    except Exception as e:
-        return jsonify({'error': f'Gemini chyba: {str(e)}'}), 502
+        parsed = _ai_request(prompt, system, 'movie_chat', CHAT_SCHEMA)
+    except AIError as e:
+        return jsonify({'error': str(e)}), 502
 
-    # Extract JSON block — handle both ```json fences and raw {...} at end
+    text = (parsed.get('reply') or '').strip()
     movies = []
-    text = raw
-    import re as _re
-    try:
-        json_str = None
-        if '```json' in raw:
-            json_str = raw.split('```json')[1].split('```')[0].strip()
-            text = raw.split('```json')[0].strip()
-        else:
-            # Find last {...} block that looks like our movies JSON
-            match = _re.search(r'(\{[^{}]*"movies"\s*:\s*\[.*?\]\s*\})', raw, _re.DOTALL)
-            if match:
-                json_str = match.group(1).strip()
-                text = raw[:match.start()].strip()
-
-        if json_str:
-            parsed = _json.loads(json_str)
-            movies_raw = parsed.get('movies', [])
-            for m in movies_raw:
-                title = m.get('title', '')
-                tmdb_id, poster, year_tmdb = _tmdb_search_first(title)
-                movies.append({
-                    'title': title,
-                    'year': m.get('year') or year_tmdb,
-                    'reason': m.get('reason', ''),
-                    'tmdb_id': tmdb_id,
-                    'poster': poster,
-                })
-    except Exception:
-        pass
+    for m in (parsed.get('movies') or [])[:4]:
+        title = (m.get('title') or '').strip()
+        if not title or _norm_title(title) in seen_titles:
+            continue
+        tmdb_id, poster, year_tmdb = _tmdb_search_first(title, m.get('year'))
+        if tmdb_id and tmdb_id in seen_ids:
+            continue   # the model repeated itself despite the instruction
+        year = m.get('year') or year_tmdb
+        movies.append({
+            'title': title,
+            'year': year,
+            'reason': m.get('reason', ''),
+            'tmdb_id': tmdb_id,
+            'poster': poster,
+        })
+        seen_titles.add(_norm_title(title))
+        if tmdb_id:
+            seen_ids.add(tmdb_id)
+        db.session.add(AIRecommendation(user_id=user.id, tmdb_id=tmdb_id, title=title,
+                                        year=str(year)[:10] if year else None))
+    if movies:
+        db.session.commit()
 
     history.append({'role': 'ai', 'text': text})
     session['ai_chat_history'] = history
     session.modified = True
 
-    return jsonify({'text': text, 'movies': movies})
+    return jsonify({'text': text, 'movies': movies,
+                    'memory_count': AIRecommendation.query.filter_by(user_id=user.id).count()})
 
 
 # ── 3.2  AI Identify page ────────────────────
@@ -2571,41 +2831,29 @@ def api_ai_identify():
     if not get_current_user():
         return jsonify({'error': 'You need to be logged in to use this feature.'}), 401
     if not OPENROUTER_API_KEY:
-        return jsonify({'error': 'OpenRouter API kľúč nie je nastavený. Doplň OPENROUTER_API_KEY do súboru api.env (získaš ho zadarmo na openrouter.ai/keys)'}), 503
+        return jsonify({'error': AI_KEY_MISSING_MSG}), 503
 
-    data = request.get_json(force=True)
+    data = request.get_json(silent=True) or {}
     desc = (data.get('description') or '').strip()
     if not desc:
-        return jsonify({'error': 'Prázdny opis'}), 400
+        return jsonify({'error': 'Description is empty.'}), 400
 
     system = (
-        "You are a film expert. The user describes a film and you identify which film it is. "
-        "Odpovedaj VÝLUČNE vo formáte JSON (žiadny iný text). "
-        'Formát: {"main":{"title":"...","year":"...","director":"...","explanation":"...","confidence":"high|medium"},'
-        '"alternatives":[{"title":"...","year":"...","reason":"..."}]}'
-        "Uveď 0-3 alternatívy. Vysvetlenie píš po slovensky."
+        "You are a film expert. The user describes a film (plot, scenes, actors, details they remember) "
+        "and you identify which film it is. Always answer in English. "
+        "Put your best match in 'main' with its original title, release year, director, "
+        "a short explanation of why it matches, and confidence 'high' or 'medium'. "
+        "List 0-3 other plausible films in 'alternatives', each with a one-sentence reason."
     )
 
     try:
-        raw = _gemini(desc, system)
-    except Exception as e:
-        return jsonify({'error': f'Gemini chyba: {str(e)}'}), 502
-
-    try:
-        # Strip possible markdown fences
-        clean = raw.strip()
-        if clean.startswith('```'):
-            clean = clean.split('```')[1]
-            if clean.startswith('json'):
-                clean = clean[4:]
-            clean = clean.strip()
-        parsed = _json.loads(clean)
-    except Exception:
-        return jsonify({'error': 'Nepodarilo sa spracovať odpoveď AI. Skús znova.'}), 502
+        parsed = _ai_request(desc, system, 'movie_identification', IDENTIFY_SCHEMA, temperature=0.3)
+    except AIError as e:
+        return jsonify({'error': str(e)}), 502
 
     # Enrich main result with TMDB data
-    main = parsed.get('main', {})
-    tmdb_id, poster, year_tmdb = _tmdb_search_first(main.get('title', ''))
+    main = parsed.get('main') or {}
+    tmdb_id, poster, year_tmdb = _tmdb_search_first(main.get('title', ''), main.get('year'))
     main['tmdb_id'] = tmdb_id
     main['poster'] = poster
     if not main.get('year') and year_tmdb:
@@ -2613,8 +2861,8 @@ def api_ai_identify():
 
     # Enrich alternatives
     alts = []
-    for a in parsed.get('alternatives', []):
-        tid, aposter, ayear = _tmdb_search_first(a.get('title', ''))
+    for a in (parsed.get('alternatives') or [])[:3]:
+        tid, aposter, ayear = _tmdb_search_first(a.get('title', ''), a.get('year'))
         alts.append({
             'title': a.get('title', ''),
             'year': a.get('year') or ayear,
@@ -2629,8 +2877,6 @@ def api_ai_identify():
 # ── Movie redirect helper (tmdb_id → internal movie page) ────
 @app.route('/movie-redirect/<int:tmdb_id>')
 def movie_redirect(tmdb_id):
-    """Try to find the movie in the local DB; if not, go to TMDB."""
-    movie = Movie.query.filter_by(movie_id=tmdb_id).first()
-    if movie:
-        return redirect(url_for('movie_detail', movie_id=movie.movie_id))
-    return redirect(f'https://www.themoviedb.org/movie/{tmdb_id}')
+    """Always open the MovieLand detail page; it loads its data from TMDB by id,
+    so the movie does not need to exist in the local DB."""
+    return redirect(url_for('movie_detail', movie_id=tmdb_id))

@@ -1,0 +1,35 @@
+{# Shared chrome: grain, glow, top navigation and flash messages.
+   Usage: {% include '_nav.html' %} right after <body class="ml">. #}
+{% set p = request.path %}
+<div class="ml-grain" aria-hidden="true"></div>
+<div id="glow-orb" aria-hidden="true"></div>
+
+<nav class="site-nav{% if p == '/' %} is-home{% endif %}">
+    <div class="nav-left">
+        <a href="/" class="wordmark">MovieLand.</a>
+        <a href="/watchlist" class="pill{% if p.startswith('/watchlist') %} active{% endif %}">Watchlist</a>
+        <a href="/diary" class="pill{% if p.startswith('/diary') %} active{% endif %}">Diary</a>
+        <a href="/feed" class="pill{% if p.startswith('/feed') %} active{% endif %}">Feed</a>
+        <a href="/leaderboard" class="pill{% if p.startswith('/leaderboard') %} active{% endif %}">Leaderboard</a>
+        {% if nav_user %}<a href="/ai-chat" class="pill ai{% if p.startswith('/ai-') %} active{% endif %}">AI Chat</a>{% endif %}
+    </div>
+    <div class="nav-right">
+        {% if nav_user %}
+        <span class="user-tag">{{ nav_user.username }}</span>
+        <a href="/profile" class="pill{% if p.startswith('/profile') or p.startswith('/settings') or p.startswith('/lists') %} active{% endif %}">Profile</a>
+        <a href="/logout" class="pill">Logout</a>
+        {% else %}
+        <a href="/login" class="pill{% if p.startswith('/login') %} active{% endif %}">Login</a>
+        {% endif %}
+    </div>
+</nav>
+
+{% with messages = get_flashed_messages() %}
+    {% if messages %}
+    <div class="flash-stack" id="flash-block">
+        {% for m in messages %}<div class="flash-item">{{ m }}</div>{% endfor %}
+    </div>
+    {% endif %}
+{% endwith %}
+
+<script src="{{ url_for('static', filename='js/ambient.js') }}" defer></script>

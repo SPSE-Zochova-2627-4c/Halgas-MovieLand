@@ -1,193 +1,124 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>{{ viewed_user.username }} — Profile</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <title>{{ viewed_user.username }} — MovieLand</title>
+    {% include '_head.html' %}
     <style>
-        :root {
-            --red:#E8334A; --orange:#F26C3A; --pink:#F0456A;
-            --grad:linear-gradient(135deg,#E8334A 0%,#F26C3A 55%,#F0456A 100%);
-            --bg:#0f0a0b; --surface:#1a1014; --card:#221519;
-            --border:rgba(240,69,106,0.12); --muted:#9a7f84; --text:#f5e8ea;
-        }
-        *, *::before, *::after { box-sizing: border-box; }
-        body {
-            background: var(--bg); color: var(--text);
-            font-family: 'DM Sans', sans-serif;
-            margin: 0; padding: 40px;
-        }
-        body::after {
-            content: ''; position: fixed; top: -20vh; left: 50%;
-            transform: translateX(-50%); width: 80vw; height: 50vh;
-            background: radial-gradient(ellipse, rgba(232,51,74,0.1) 0%, transparent 70%);
-            pointer-events: none; z-index: 0;
-        }
-        .container { max-width: 860px; margin: 0 auto; position: relative; z-index: 1; }
-        .back { color: var(--muted); text-decoration: none; font-size: 14px; display: inline-block; margin-bottom: 24px; transition: color 0.15s; }
-        .back:hover { color: var(--text); }
-        .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 36px; flex-wrap: wrap; gap: 12px; }
-        .username {
-            font-family: 'Playfair Display', serif; font-size: 38px; font-weight: 900;
-            background: var(--grad); -webkit-background-clip: text; background-clip: text;
-            color: transparent; letter-spacing: -1px;
-        }
-        .header-btns { display: flex; gap: 8px; align-items: center; }
-        .btn {
-            color: var(--text); text-decoration: none; font-size: 13px; font-weight: 500;
-            padding: 7px 14px; border-radius: 8px; background: var(--card);
-            border: 1px solid var(--border); display: inline-block; cursor: pointer;
-            transition: border-color 0.15s, background 0.15s; font-family: 'DM Sans', sans-serif;
-        }
-        .btn:hover { border-color: rgba(232,51,74,0.4); background: var(--surface); color: var(--text); }
-        .btn-primary { background: var(--grad); border-color: transparent; color: #fff; }
-        .btn-primary:hover { opacity: 0.88; background: var(--grad); border-color: transparent; }
-        .btn-muted { color: var(--muted); }
-        .section-label {
-            margin-top: 36px; margin-bottom: 16px; font-size: 11px; color: var(--muted);
-            text-transform: uppercase; letter-spacing: 2px; font-weight: 600;
-        }
-        /* top4 */
-        .top4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
-        .top4-card { border-radius: 10px; overflow: hidden; height: 280px; position: relative; }
-        .top4-poster { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; display: block; transition: transform 0.2s; }
-        .top4-card:hover .top4-poster { transform: scale(1.03); }
-        .top4-empty {
-            height: 100%; display: flex; align-items: center; justify-content: center;
-            background: var(--card); border-radius: 10px; border: 1.5px dashed var(--border);
-        }
-        .movie-title { font-size: 13px; font-weight: 600; color: var(--text); margin-top: 6px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        /* recent grid */
-        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 20px; }
-        .card { background: transparent; border-radius: 10px; overflow: hidden; height: 300px; display: block; }
-        .poster { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; display: block; transition: transform 0.2s, box-shadow 0.2s; }
-        .card:hover .poster { transform: scale(1.03); box-shadow: 0 16px 40px rgba(0,0,0,0.7); }
-        .item { display: flex; flex-direction: column; }
-        .poster-stars { height: 32px; display: flex; align-items: center; justify-content: center; margin-top: 8px; }
-        .stars { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: 16px; }
-        .empty { color: var(--muted); font-size: 15px; padding: 30px 0; }
-        .flash { margin: 16px 0; }
-        .flash-item { background: rgba(232,51,74,0.08); border-left: 3px solid var(--red); padding: 10px 12px; border-radius: 8px; color: var(--text); font-weight: 500; font-size: 14px; }
-        @media (max-width: 600px) { .top4-grid { grid-template-columns: repeat(2, 1fr); } }
+        .avatar-ring { cursor: default; }
+        .avatar-ring:hover { transform: none; }
+        #bio-text { white-space: pre-wrap; overflow-wrap: anywhere; }
     </style>
 </head>
-<body>
-<div class="container">
-    <a href="/" class="back">← Home</a>
+<body class="ml">
+    {% include '_nav.html' %}
 
-    {% with messages = get_flashed_messages() %}
-        {% if messages %}
-        <div class="flash">{% for m in messages %}<div class="flash-item">{{ m }}</div>{% endfor %}</div>
-        {% endif %}
-    {% endwith %}
+    {% if banner %}
+    <div class="profile-banner on" aria-hidden="true"><img src="{{ banner.url }}" alt=""></div>
+    <div class="banner-caption">Banner · {{ banner.title }}</div>
+    {% endif %}
 
-    <div class="header" style="align-items:flex-start;">
-        <div style="display:flex; align-items:center; gap:18px; flex:1; min-width:0;">
-            <div style="width:90px; height:90px; border-radius:50%; flex-shrink:0;
-                        overflow:hidden; background:var(--card);
-                        border: 2px solid var(--border);
-                        display:flex; align-items:center; justify-content:center;">
-                {% if viewed_user.avatar_path %}
-                <img src="/static/{{ viewed_user.avatar_path }}"
-                     style="width:100%;height:100%;object-fit:cover;display:block;">
-                {% else %}
-                <span style="font-size:34px;font-weight:700;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;">
-                    {{ viewed_user.username[0].upper() }}
-                </span>
-                {% endif %}
-            </div>
-            <div>
-                <div class="username">{{ viewed_user.username }}</div>
-                {% if viewed_user.bio %}
-                <div style="font-size:13px; color:var(--muted); margin-top:4px; line-height:1.5; max-width:420px;">
-                    <div id="bio-text" style="overflow:hidden; max-height:3em; word-break:break-all; overflow-wrap:anywhere; white-space:pre-wrap;">{{ viewed_user.bio }}</div>
-                    <button id="bio-toggle" onclick="toggleBio()" style="display:none; background:none; border:none; color:var(--red); font-size:12px; font-family:'DM Sans',sans-serif; cursor:pointer; padding:0; margin-top:2px; font-weight:600;"></button>
+    <main class="page{% if banner %} has-banner{% endif %}">
+        <header class="profile-hero">
+            <div class="avatar-ring">
+                <div class="avatar-circle">
+                    {% if viewed_user.avatar_path %}
+                    <img src="/static/{{ viewed_user.avatar_path }}" alt="">
+                    {% else %}
+                    <span class="initial">{{ viewed_user.username[0].upper() }}</span>
+                    {% endif %}
                 </div>
-                <script>
-                    (function(){
-                        var el = document.getElementById('bio-text');
-                        var btn = document.getElementById('bio-toggle');
-                        if (el.scrollHeight > el.clientHeight + 2) {
-                            btn.style.display = 'block';
-                            btn.textContent = 'See more';
-                        }
-                        window.toggleBio = function() {
-                            var expanded = btn.textContent === 'See less';
-                            if (expanded) {
-                                el.style.maxHeight = '3em';
-                                el.style.overflow = 'hidden';
-                                btn.textContent = 'See more';
-                            } else {
-                                el.style.maxHeight = 'none';
-                                el.style.overflow = 'visible';
-                                btn.textContent = 'See less';
-                            }
-                        };
-                    })();
-                </script>
+            </div>
+            <div class="hero-info">
+                <div class="eyebrow"><span class="dot"></span>{{ 'Your public profile' if is_self else 'Member' }}</div>
+                <h1 class="display">{{ viewed_user.username }}.</h1>
+                {% if viewed_user.bio %}
+                <div class="bio-display" id="bio-text">{{ viewed_user.bio }}</div>
+                <button class="bio-expand-btn" id="bio-toggle" onclick="toggleBio()">See more</button>
                 {% endif %}
             </div>
+        </header>
+
+        <div class="stats">
+            <a class="stat" href="/user/{{ viewed_user.username }}/diary"><div class="n">{{ stats.films }}</div><div class="l">Films</div></a>
+            <div class="stat"><div class="n">{{ stats.this_year }}</div><div class="l">This year</div></div>
+            <div class="stat"><div class="n">{{ stats.hours }}<span style="font-size:0.55em;color:var(--muted)">h</span></div><div class="l">Watched</div></div>
         </div>
-        <div class="header-btns">
-            <a class="btn" href="/user/{{ viewed_user.username }}/diary">Full Diary</a>
+
+        <div class="hero-actions">
+            <a class="btn" href="/user/{{ viewed_user.username }}/diary">Full diary</a>
             {% if is_self %}
-                <a class="btn" href="/profile">Edit Profile</a>
+                <a class="btn" href="/profile">Edit profile</a>
             {% elif current_user %}
                 {% if friendship_status == 'accepted' %}
-                    <span class="btn btn-muted" id="friend-status-btn" data-uid="{{ viewed_user.id }}">Friends ✓</span>
+                    <span class="btn ghost" id="friend-status-btn" data-uid="{{ viewed_user.id }}">Friends ✓</span>
                 {% elif friendship_status == 'pending_sent' %}
-                    <span class="btn btn-muted">Request sent</span>
+                    <span class="btn ghost">Request sent</span>
                 {% elif friendship_status == 'pending_received' %}
-                    <button class="btn btn-primary" id="accept-btn" data-uid="{{ viewed_user.id }}">Accept request</button>
+                    <button class="btn primary" id="accept-btn" data-uid="{{ viewed_user.id }}">Accept request</button>
                 {% else %}
-                    <button class="btn btn-primary" id="add-friend-btn" data-uid="{{ viewed_user.id }}">Add friend</button>
+                    <button class="btn primary" id="add-friend-btn" data-uid="{{ viewed_user.id }}">Add friend</button>
                 {% endif %}
             {% endif %}
         </div>
-    </div>
 
-    <div class="section-label">Top 4</div>
-    <div class="top4-grid">
-        {% for slot in range(1,5) %}
-        <div>
+        <div class="section-head">Top 4</div>
+        <div class="poster-grid four">
+            {% for slot in range(1,5) %}
             <div class="top4-card">
+                <div class="rank">0{{ slot }}</div>
                 {% if top4 and top4.get(slot) %}
-                    <a href="/movie/{{ top4.get(slot).movie_id }}">
-                        <img class="top4-poster" src="{{ top4.get(slot).poster }}" alt="{{ top4.get(slot).title }}">
-                    </a>
+                    {% set t = top4.get(slot) %}
+                    <div class="poster-tile">
+                        <a href="/movie/{{ t.movie_id }}" class="frame"><img src="{{ t.poster }}" alt="{{ t.title }}"></a>
+                        <div class="cap"><a href="/movie/{{ t.movie_id }}" class="t">{{ t.title }}</a></div>
+                    </div>
                 {% else %}
-                    <div class="top4-empty"><span style="color:var(--muted);font-size:13px;">Empty</span></div>
+                    <div class="top4-empty" style="cursor:default;"><span class="lbl">Empty</span></div>
                 {% endif %}
             </div>
-            <div class="movie-title">{{ top4.get(slot).title if top4 and top4.get(slot) else '' }}</div>
+            {% endfor %}
         </div>
-        {% endfor %}
-    </div>
 
-    <div class="section-label">Recent Movies</div>
-    {% if movies %}
-    <div class="grid">
-        {% for m in movies %}
-        <div class="item">
-            <div class="card">
-                <a href="/movie/{{ m.movie_id }}">
-                    <img class="poster" src="{{ m.poster }}" alt="{{ m.title }}">
-                </a>
+        <div class="section-head">Recently watched {% if movies %}<a href="/user/{{ viewed_user.username }}/diary" class="more">Full diary →</a>{% endif %}</div>
+        {% if movies %}
+        <div class="poster-grid four">
+            {% for m in movies %}
+            <div class="poster-tile">
+                <a href="/movie/{{ m.movie_id }}" class="frame"><img src="{{ m.poster }}" alt="{{ m.title }}" loading="lazy"></a>
+                <div class="cap">
+                    <a href="/movie/{{ m.movie_id }}" class="t">{{ m.title }}</a>
+                    <div class="m">
+                        {% if m.rating %}<span class="stars">{% for i in range(m.rating) %}★{% endfor %}</span>{% endif %}
+                        {% if m.liked %}<span class="heart">♥</span>{% endif %}
+                        <span style="margin-left:4px">{{ m.date.strftime('%d %b') }}</span>
+                    </div>
+                </div>
             </div>
-            <div class="poster-stars">
-                <span class="stars">{% for i in range(m.rating or 0) %}★{% endfor %}</span>
-            </div>
+            {% endfor %}
         </div>
-        {% endfor %}
-    </div>
-    {% else %}
-    <div class="empty">No movies logged yet.</div>
-    {% endif %}
-
-</div>
+        {% else %}
+        <div class="empty-state">
+            <div class="big">Nothing logged yet.</div>
+            <p>{{ viewed_user.username }} hasn't logged any films.</p>
+        </div>
+        {% endif %}
+    </main>
 
 <script>
+    (function(){
+        var el = document.getElementById('bio-text');
+        var btn = document.getElementById('bio-toggle');
+        if (!el || !btn) return;
+        var full = el.scrollHeight;
+        el.classList.add('clamped');
+        if (full > el.scrollHeight + 2) { btn.style.display = 'inline'; }
+        else { el.classList.remove('clamped'); }
+        window.toggleBio = function() {
+            var clamped = el.classList.toggle('clamped');
+            btn.textContent = clamped ? 'See more' : 'See less';
+        };
+    })();
+
     const addBtn = document.getElementById('add-friend-btn');
     if (addBtn) {
         addBtn.onclick = async () => {
@@ -196,7 +127,8 @@
             const data = await res.json();
             if (data.ok) {
                 addBtn.textContent = 'Request sent';
-                addBtn.classList.remove('btn-primary');
+                addBtn.classList.remove('primary');
+                addBtn.classList.add('ghost');
                 addBtn.disabled = true;
             }
         };
